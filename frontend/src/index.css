@@ -379,11 +379,27 @@
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--glow-c1) 50%, transparent);
 }
 
+/* "Where do I click?": closes in on the place, then breathes there. The dark line keeps it visible on any app. */
+.harika-screen-mark {
+  position: fixed;
+  box-sizing: content-box;
+  margin: -7px;
+  padding: 4px;
+  border: 3px solid #ff9f0a;
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.55), inset 0 0 0 1.5px rgb(0 0 0 / 0.35), 0 0 22px 4px rgb(255 159 10 / 0.6);
+  animation: mark-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1), mark-breathe 1.4s 0.5s ease-in-out infinite;
+}
+@keyframes mark-in { from { opacity: 0; transform: scale(2.2); } }
+@keyframes mark-breathe { 50% { transform: scale(1.06); } }
+
 @keyframes glow-spin { to { --glow-angle: 360deg; } }
 @keyframes glow-breathe { 50% { opacity: 0.45; } }
 @keyframes glow-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .harika-screen-glow__ring,
-  .harika-screen-glow__layer { animation: none !important; }
+  .harika-screen-glow__layer,
+  .harika-screen-mark { animation: none !important; }
 }

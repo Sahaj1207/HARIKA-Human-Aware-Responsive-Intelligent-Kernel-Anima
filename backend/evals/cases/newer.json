@@ -6,6 +6,8 @@
   {"say": "play Kesariya by Arijit Singh", "action": "play", "word": "kesariya", "note": "a named song is not 'something I'd like'"},
   {"say": "open spotify and play rathinamo", "action": "play", "word": "rathinamo"},
   {"say": "open spotify in the web  and play rathinamo", "action": "play", "word": "rathinamo"},
+  {"say": "where do I click to share this?", "action": "show_where", "word": "share"},
+  {"say": "I can't find the settings button in this app", "action": "show_where", "word": "setting"},
   {"say": "stop all remaining remainders", "action": "cancel"},
   {"say": "Viva got over", "history": [["assistant", "Reminder: viva"]], "action": "", "note": "news from the user, not a request to cancel"},
   {"say": "summarise this video", "action": "video"},

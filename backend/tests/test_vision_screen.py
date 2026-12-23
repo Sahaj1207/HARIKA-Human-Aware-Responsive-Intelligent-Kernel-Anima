@@ -13,7 +13,7 @@ import numpy as np
 
 from app.cognition.llm.providers import AnthropicProvider, GeminiProvider, OpenAICompatibleProvider
 from app.core.privacy import PrivacySettings
-from app.tools.system import screen_reader
+from app.tools.system import screen_reader, window_map
 from app.tools.system.screen_assist import ScreenAssistTool
 from app.tools.system.screen_reader import WindowInfo, WindowText
 from app.vision import screen
@@ -81,6 +81,7 @@ class LookPathTests(unittest.TestCase):
             patch("app.core.privacy.privacy_settings", self.privacy),
             patch.object(screen, "capture_window", return_value=np.zeros((20, 30, 3), dtype=np.uint8)),
             patch.object(screen, "ocr", return_value=["Q3 revenue", "Up 12%"]),
+            patch.object(window_map, "read_map", return_value=window_map.WindowMap(WINDOW)),
         ]
         for p in self.patches:
             p.start()

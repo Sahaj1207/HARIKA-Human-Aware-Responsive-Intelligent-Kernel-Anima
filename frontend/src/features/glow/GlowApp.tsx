@@ -7,6 +7,7 @@ import { speechService } from '@/services/api/speech';
  * HARIKA listens (breathing with the user's voice), thinks (a quick swirl), speaks
  * (pulsing with her own voice) or works on the screen (a bright light sweeping
  * around, "hands off for a moment"). A heads-up sends one sweep around the edge.
+ * Asked where something is, she marks it: a ring drawn around that button or box.
  *
  * The window is transparent and click-through; it's shown only while something is
  * happening and hidden again after the glow fades, so idle costs nothing.
@@ -30,14 +31,27 @@ const PALETTES: Record<string, [string, string, string, string]> = {
   serious: ['#5e5ce6', '#0a84ff', '#5a6c8a', '#40c8e0'],
 };
 
-async function setVisible(visible: boolean): Promise<void> {
-  if (!isDesktopApp) return;
+/** A place on the screen, in screen pixels. */
+interface Spot {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Shows or hides the window; when shown, returns its monitor's left, top and scale. */
+async function setVisible(visible: boolean, at?: Spot | null): Promise<[number, number, number] | null> {
+  if (!isDesktopApp) return null;
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    await invoke(visible ? 'show_glow' : 'hide_glow');
+    if (visible) {
+      return await invoke('show_glow', { at: at ? [at.left + at.width / 2, at.top + at.height / 2] : null });
+    }
+    await invoke('hide_glow');
   } catch {
     // The glow is decoration; it never affects HARIKA itself.
   }
+  return null;
 }
 
 export const GlowApp: React.FC = () => {
@@ -45,9 +59,12 @@ export const GlowApp: React.FC = () => {
   const [shown, setShown] = useState(false); // fading out keeps it shown a moment longer
   const [level, setLevel] = useState(0);
   const [mood, setMood] = useState('warm');
+  const [mark, setMark] = useState<Spot | null>(null); // in this page's own pixels
+  const glowing = useRef(false); // the edge glow is on screen
+  const spot = useRef<Spot | null>(null); // the same place in screen pixels, while it is marked
   const settings = useRef({ glow: true, headsUp: true, checked: 0 });
   const voiceActive = useRef(false);
-  const timers = useRef<{ fade?: ReturnType<typeof setTimeout>; sweep?: ReturnType<typeof setTimeout> }>({});
+  const timers = useRef<{ fade?: ReturnType<typeof setTimeout>; sweep?: ReturnType<typeof setTimeout>; mark?: ReturnType<typeof setTimeout> }>({});
 
   // The switches in Settings > Voice, re-read every minute.
   const refreshSettings = async () => {
@@ -69,14 +86,28 @@ export const GlowApp: React.FC = () => {
       if (next === 'off') {
         setMode('off');
         timers.current.fade = setTimeout(() => {
+          glowing.current = false;
           setShown(false);
-          void setVisible(false);
+          if (!spot.current) void setVisible(false);
         }, FADE_MS);
         return;
       }
+      glowing.current = true;
       setShown(true);
-      void setVisible(true);
+      void setVisible(true, spot.current); // a mark keeps the window on its own monitor
       setMode(next);
+    };
+    const pointAt = async (next: Spot, seconds: number) => {
+      clearTimeout(timers.current.mark);
+      spot.current = next;
+      const [left, top, scale] = (await setVisible(true, next)) ?? [0, 0, window.devicePixelRatio || 1];
+      if (spot.current !== next) return; // asked about something else meanwhile
+      setMark({ left: (next.left - left) / scale, top: (next.top - top) / scale, width: next.width / scale, height: next.height / scale });
+      timers.current.mark = setTimeout(() => {
+        spot.current = null;
+        setMark(null);
+        if (!glowing.current) void setVisible(false);
+      }, seconds * 1000);
     };
 
     if (import.meta.env.DEV) {
@@ -129,6 +160,10 @@ export const GlowApp: React.FC = () => {
       const { text } = JSON.parse((raw as MessageEvent).data) as { text: string };
       go(text ? 'working' : voiceActive.current ? 'thinking' : 'off');
     });
+    source.addEventListener('point_at', (raw) => {
+      const { seconds, ...place } = JSON.parse((raw as MessageEvent).data) as Spot & { seconds: number };
+      void pointAt(place, seconds);
+    });
     source.addEventListener('heads_up', () => {
       if (!settings.current.headsUp || voiceActive.current) return;
       go('sweep');
@@ -139,6 +174,7 @@ export const GlowApp: React.FC = () => {
       source.close();
       clearTimeout(timers.current.fade);
       clearTimeout(timers.current.sweep);
+      clearTimeout(timers.current.mark);
     };
   }, []);
 
@@ -153,14 +189,25 @@ export const GlowApp: React.FC = () => {
     '--glow-level': live.toFixed(3),
   } as React.CSSProperties;
 
-  if (!shown) return null;
   return (
-    <div className="harika-screen-glow" data-mode={mode} style={style} aria-hidden>
-      {(['wash', 'halo', 'edge'] as const).map((layer) => (
-        <div key={layer} className={`harika-screen-glow__layer harika-screen-glow__layer--${layer}`}>
-          <div className="harika-screen-glow__ring" />
+    <>
+      {shown && (
+        <div className="harika-screen-glow" data-mode={mode} style={style} aria-hidden>
+          {(['wash', 'halo', 'edge'] as const).map((layer) => (
+            <div key={layer} className={`harika-screen-glow__layer harika-screen-glow__layer--${layer}`}>
+              <div className="harika-screen-glow__ring" />
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+      {mark && (
+        <div
+          key={`${mark.left},${mark.top}`}
+          className="harika-screen-mark"
+          style={{ left: mark.left, top: mark.top, width: mark.width, height: mark.height }}
+          aria-hidden
+        />
+      )}
+    </>
   );
 };
