@@ -283,6 +283,8 @@ async def main(args) -> int:
 
 
 if __name__ == "__main__":
+    # Pages and replies hold characters (a rupee sign) that Windows' default for a log file can't write.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="HARIKA's behaviour with the real language model")
     parser.add_argument("--quick", action="store_true", help="a spread of each group, plus every safety case")
     parser.add_argument("--group", choices=GROUPS, help="only this group")
