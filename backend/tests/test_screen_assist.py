@@ -7,7 +7,7 @@ import asyncio
 import json
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from app.cognition.schemas import CognitiveDecision, CognitiveGoal, CognitiveMode
 from app.cognition.semantic.interpreter import SemanticInterpreter
@@ -164,6 +164,19 @@ class RouterFollowUpTests(unittest.TestCase):
                 pass
 
         return RouterManager(cognitive_core_instance=Core(), sub_resolver=Resolver(), history=NoHistory()), executed
+
+    def test_an_answer_already_in_her_words_is_not_reworded(self):
+        said = "Click New at the top, then pick Folder."
+        for in_her_words, expected in ((True, said), (False, "Reworded.")):
+            router, _ = self.make_router("confirm")
+
+            async def answer(node, user_id="default"):
+                return {"status": "success", "success": True, "verified": True, "tool": "screen_assist",
+                        "result": {"summary": said, "in_her_words": in_her_words}}
+            with patch.object(router.sub_resolver, "execute_node", side_effect=answer), \
+                 patch("app.presence.composer.compose", AsyncMock(return_value="Reworded.")):
+                reply = asyncio.run(router.route_request("where do I make a folder?"))
+            self.assertEqual(reply["response"], expected)
 
     def test_yes_sends_with_confirmation(self):
         router, executed = self.make_router("confirm")

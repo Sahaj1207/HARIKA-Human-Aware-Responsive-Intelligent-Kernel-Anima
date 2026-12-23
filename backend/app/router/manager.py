@@ -282,9 +282,12 @@ class RouterManager:
         final_text, chat_tone = strip_tags("\n\n".join(fmt_responses))
         asking = any(isinstance(r, dict) and isinstance(r.get("result"), dict) and r["result"].get("confirmation")
                      for r in node_results)
+        # Some abilities answer in her own words already; rewording that only costs a second and can lose a detail.
+        in_her_words = any(isinstance(r, dict) and isinstance(r.get("result"), dict) and r["result"].get("in_her_words")
+                           for r in node_results)
         tone = tone_for(node_results, chat_tone, asking=asking)
         # A single successful action's result, said in HARIKA's own voice (facts kept exactly).
-        if (not asking and chat_tone is None and halted_reason is None and len(graph.nodes) == 1
+        if (not asking and not in_her_words and chat_tone is None and halted_reason is None and len(graph.nodes) == 1
                 and graph.nodes[0].engine == "ToolManager" and tone not in ("apologetic", "neutral")):
             from app.presence.composer import compose
             try:

@@ -157,7 +157,7 @@ class ScreenAssistTool(BaseTool):
             f"<window>\n{text}\n</window>\n\nMy question: {question}",
         )
         return {"action": "read_screen", "app": window.app_name, "success": True, "verified": True,
-                "summary": reply, "error": None}
+                "summary": reply, "in_her_words": True, "error": None}
 
     async def _show_where(self, window: WindowInfo, wanted: str) -> Dict[str, Any]:
         """Marks the thing to use next on the screen. HARIKA only points: the user presses it."""
@@ -187,7 +187,7 @@ class ScreenAssistTool(BaseTool):
             live_events.publish("point_at", left=left, top=top, width=right - left, height=bottom - top,
                                 seconds=_POINT_SECONDS)
         return {"action": "show_on_screen", "app": window.app_name, "pointed": marked,
-                "success": True, "verified": True, "summary": say, "error": None}
+                "success": True, "verified": True, "summary": say, "in_her_words": True, "error": None}
 
     async def _look(self, window: WindowInfo, args, text_lines) -> Dict[str, Any]:
         """Capture the window, read it with OCR and ask a vision model; nothing is saved."""
@@ -211,7 +211,7 @@ class ScreenAssistTool(BaseTool):
         answer, service = await screen.ask_about_image(screen.png(screen.shrink(pixels)), question, context)
         if answer:
             return {"action": "read_screen", "app": window.app_name, "success": True, "verified": True,
-                    "summary": answer, "seen_by": service, "error": None}
+                    "summary": answer, "in_her_words": True, "seen_by": service, "error": None}
         if text:  # no vision model: answer from the words on screen
             return await self._answer_about(window, _conversation_text(text.splitlines()), args)
         return self._fail(f"I couldn't make out anything in {window.app_name}. Connect Google Gemini in Settings > Brain "
