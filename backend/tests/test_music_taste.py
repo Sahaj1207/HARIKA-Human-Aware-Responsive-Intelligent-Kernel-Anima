@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 from app.memory.listening import ListeningLog, MediaNow, app_name
 from app.tools.web.music_taste import MusicTasteTool
 
-EVENING = datetime(2026, 10, 24, 19, 30)
+# Recent, because listening history forgets old plays.
+EVENING = datetime.now().replace(hour=19, minute=30, second=0, microsecond=0)
 
 
 def log() -> ListeningLog:

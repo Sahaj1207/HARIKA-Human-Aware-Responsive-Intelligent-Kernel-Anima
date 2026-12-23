@@ -20,6 +20,7 @@ logger = logging.getLogger("harika.tools.reminders")
 
 _DATA_FILE = data_path("reminders", "reminders.json")
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_LATE_AFTER = timedelta(minutes=10)  # a reminder this late was missed, and says so
 _DATE_ONLY_HOUR = 9  # "remind me on 11 March" means that morning
 
 
@@ -46,8 +47,13 @@ class ReminderStore:
             self.path.write_text(json.dumps(items, indent=2), encoding="utf-8")
 
     def add(self, text: str, due: datetime) -> Dict[str, Any]:
-        item = {"id": uuid.uuid4().hex[:8], "text": text, "due": due.isoformat(timespec="seconds"), "fired": False}
-        self.save(self.load() + [item])
+        when = due.isoformat(timespec="seconds")
+        items = self.load()
+        same = next((r for r in items if not r["fired"] and r["due"] == when and r["text"].lower() == text.lower()), None)
+        if same and text.lower() != "timer":
+            return same  # asked twice: one reminder, not two
+        item = {"id": uuid.uuid4().hex[:8], "text": text, "due": when, "fired": False}
+        self.save(items + [item])
         return item
 
     def pending(self) -> List[Dict[str, Any]]:
@@ -122,6 +128,15 @@ def _moment(parameters: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     if str(parameters.get("when") or "").strip().lower() == "back":
         return "back", ""
     return None
+
+
+def _wants_all(parameters: Dict[str, Any]) -> bool:
+    return str(parameters.get("all") or "").strip().lower() == "true"
+
+
+def _word_set(text: str) -> set:
+    words = set(re.findall(r"[a-z0-9]+", (text or "").lower()))
+    return {"timer" if w == "timers" else w for w in words}
 
 
 def _moment_phrase(kind: str, person: str) -> str:
@@ -211,7 +226,8 @@ class RemindersTool(BaseTool):
             "for remind: what to be reminded about, or 'timer' for a plain timer, with the time in parameters, or "
             "instead of a time parameters.person (remind when the user next talks to or about that person) or "
             "parameters.when = 'back' (remind when the user is back at the computer); "
-            "for list: 'reminders'; for cancel: words from the reminder"
+            "for list: 'reminders'; for cancel: words from the reminder, with parameters.all = true (and target "
+            "'reminders' or 'timers') to cancel every one of them"
         ),
     )
     timeout_seconds = 5.0
@@ -250,7 +266,7 @@ class RemindersTool(BaseTool):
         if operation == "list":
             return "list your reminders"
         if operation == "cancel":
-            return f"cancel the reminder to {text}"
+            return f"cancel all your {text or 'reminders'}" if _wants_all(args) else f"cancel the reminder to {text}"
         return super().describe_action(args)
 
     async def execute(self, args: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
@@ -285,19 +301,50 @@ class RemindersTool(BaseTool):
             return {"action": "list_reminders", "reminders": pending, "success": True, "verified": True,
                     "summary": f"Upcoming: {listing}.", "error": None}
 
-        words = set(re.findall(r"[a-z0-9]+", str(args.get("target") or "").lower())) - {"reminder", "reminders", "my", "the", "timer"}
-        candidates = pending + moments
-        matches = [r for r in candidates if words & set(re.findall(r"[a-z0-9]+", r["text"].lower()))] if words else pending[-1:]
-        if len(matches) != 1:
-            reason = "I couldn't find a matching upcoming reminder" if not matches else f"{len(matches)} reminders match, so tell me which one"
-            return {"action": "cancel_reminder", "success": False, "verified": False, "error": reason}
+        return self._cancel(str(args.get("target") or ""), _wants_all(args), pending + moments, dry_run)
+
+    def _cancel(self, target: str, everything: bool, upcoming: List[Dict[str, Any]], dry_run: bool) -> Dict[str, Any]:
+        words = _word_set(target) - {"reminder", "reminders", "my", "the", "all"}
+        matches = [r for r in upcoming if words & _word_set(r["text"])] if words else upcoming
+        if not matches:
+            gone = next((r for r in reversed(self.store.load()) if r["fired"] and words & _word_set(r["text"])), None)
+            if gone:
+                when = _spoken_time(datetime.fromisoformat(gone["due"]))
+                return self._cancelled([], f"Your {gone['text']} reminder was for {when.removeprefix('at ').removeprefix('on ')} "
+                                           "and has already gone off, so there's nothing left to cancel.")
+            if not upcoming:
+                return self._cancelled([], "You have no upcoming reminders, so there's nothing to cancel.")
+            return {"action": "cancel_reminder", "success": False, "verified": False,
+                    "error": "I couldn't find a matching upcoming reminder"}
+        names = [r["text"] for r in matches]
+        if len(matches) > 1 and not everything:
+            return {"action": "cancel_reminder", "success": False, "verified": False,
+                    "error": f"You have {len(matches)} that fit: {', '.join(names[:5])}. Tell me which one, or say all of them"}
         if not dry_run:
-            if "kind" in matches[0]:
-                self.moments.remove([matches[0]["id"]])
-            else:
-                self.store.cancel(matches[0]["id"])
-        return {"action": "cancel_reminder", "success": True, "verified": True,
-                "summary": f"Cancelled the reminder to {matches[0]['text']}.", "error": None}
+            self.moments.remove([r["id"] for r in matches if "kind" in r])
+            for item in matches:
+                if "kind" not in item:
+                    self.store.cancel(item["id"])
+        if len(matches) == 1:
+            what = "your timer" if names[0].lower() == "timer" else f"the reminder to {names[0]}"
+            return self._cancelled(matches, f"Cancelled {what}.")
+        more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+        return self._cancelled(matches, f"Cancelled all {len(names)}: {', '.join(names[:5])}{more}.")
+
+    @staticmethod
+    def _cancelled(items: List[Dict[str, Any]], summary: str) -> Dict[str, Any]:
+        return {"action": "cancel_reminder", "reminders": items, "success": True, "verified": True,
+                "summary": summary, "error": None}
+
+
+def _reminder_message(item: Dict[str, Any], now: datetime) -> str:
+    """What to say when a reminder goes off, which can be long after its time if HARIKA was off."""
+    due, timer = datetime.fromisoformat(item["due"]), item["text"].lower() == "timer"
+    if now - due < _LATE_AFTER:
+        return "Your timer is done." if timer else f"Reminder: {item['text']}"
+    if timer:
+        return f"Your timer finished {_spoken_time(due, now)}, while I was off."
+    return f"Missed while I was off: {item['text']}, due {_spoken_time(due, now)}."
 
 
 async def run_reminder_scheduler(tool: "RemindersTool", interval_seconds: float = 1.0) -> None:
@@ -310,7 +357,7 @@ async def run_reminder_scheduler(tool: "RemindersTool", interval_seconds: float 
             if datetime.fromisoformat(item["due"]) > now:
                 break
             tool.store.mark_fired(item["id"])
-            text = "Your timer is done." if item["text"].lower() == "timer" else f"Reminder: {item['text']}"
+            text = _reminder_message(item, now)
             live_events.publish("reminder", id=item["id"], text=text, due=item["due"])
             from app.memory.activity import REMINDER, activity_log
             activity_log.add(f"Reminded you: {item['text']}", why=REMINDER)

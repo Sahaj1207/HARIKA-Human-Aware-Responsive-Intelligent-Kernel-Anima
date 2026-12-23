@@ -39,7 +39,7 @@ def format_tool_response(intent: str, engine_output: Any, raw_message: str = "")
         if is_website_close:
             return f"I couldn't close that website tab because {reason}."
         if is_close_result:
-            return f"I attempted to close {app_name or 'the application'}, but couldn't verify that it terminated because {reason}."
+            return f"I tried to close {app_name or 'the application'}, but couldn't verify that it closed because {reason}."
         if action not in (None, "open_application", "open_website"):
             # Tools that explain the problem in a full sentence ("I couldn't find milk on your
             # shopping list") are quoted as they are; short reasons follow "because".
@@ -49,7 +49,7 @@ def format_tool_response(intent: str, engine_output: Any, raw_message: str = "")
         target_name = (tool_data.get("app_name") or (engine_output.get("process_name") if is_dict else None) or (engine_output.get("tool") if is_dict else None))
         if not target_name and raw_message:
             target_name = raw_message.replace("Open ", "").replace("open ", "").strip()
-        return f"I attempted to open {target_name or 'application'}, but couldn't verify that it launched because {reason}."
+        return f"I tried to open {target_name or 'application'}, but couldn't verify that it launched because {reason}."
 
     # Tools that describe their own outcome know best what they did.
     if isinstance(tool_data, dict) and tool_data.get("summary"):
@@ -58,7 +58,7 @@ def format_tool_response(intent: str, engine_output: Any, raw_message: str = "")
     if is_close_result:
         if tool_success and tool_verified:
             return f"I've closed {app_name or 'the application'}."
-        return f"I attempted to close {app_name or 'the application'}, but couldn't verify that it terminated."
+        return f"I tried to close {app_name or 'the application'}, but couldn't verify that it closed."
 
     if action == "datetime" or "local_time" in tool_data or "utc_time" in tool_data:
         l_time = tool_data.get("local_time", "")

@@ -54,7 +54,7 @@ Rules:
 - Paying a bill or paying someone on a website uses "web": HARIKA gets it ready and the user enters their PIN and pays. Investing and trading are never actions: reply {{"actions": []}}.
 - Times: use "in_seconds"/"in_minutes"/"in_hours" for relative times; for clock times use "at" as 24-hour "HH:MM" today, or "YYYY-MM-DDTHH:MM" for another day (use the current local time below).
 - Questions whose answer depends on recent or live information (news, scores, results, prices, releases, what someone did lately, anything that may have changed since your training) use "answer"; the weather and forecasts use "weather". "search", "google" or "look up" in a browser stays "search". Doing something on a website for the user (ordering, adding to a cart, booking, filling in a form, finding something on a site and reporting back) uses "web".
-- The user telling you about their own plans or deadlines ("I'll call the bank on Monday", "I need to submit the form by Friday") is conversation: set reminders or calendar events only when they ask for one.
+- The user telling you about their own plans or deadlines ("I'll call the bank on Monday", "I need to submit the form by Friday") is conversation: set reminders or calendar events only when they ask for one. So is telling you something is over ("my exam got over", "finished my interview"): that cancels nothing.
 - Questions about earlier conversations with HARIKA (what we talked about, what the user said, did or decided on a past day or about a topic) use "recall".
 - If the message is conversation, a timeless knowledge question, a request to remember something, a question about the user's own facts ("what's my favourite food?"), planning, or anything not covered by the operations above, reply {{"actions": []}}.
 - Never output shell commands, code, file paths, or any keys other than operation, target and parameters.
@@ -73,6 +73,8 @@ Examples:
 "put on some music for coding" -> {{"actions": [{{"operation": "play_for_me", "target": "coding"}}]}}
 "what kind of music am I into?" -> {{"actions": [{{"operation": "music_taste", "target": "me"}}]}}
 "play some Arijit Singh on spotify" -> {{"actions": [{{"operation": "play", "target": "Arijit Singh", "parameters": {{"platform": "spotify", "kind": "artist"}}}}]}}
+"open spotify and play Believer" -> {{"actions": [{{"operation": "play", "target": "Believer", "parameters": {{"platform": "spotify"}}}}]}}
+"open spotify on the web and play Believer" -> {{"actions": [{{"operation": "play", "target": "Believer", "parameters": {{"platform": "spotify", "where": "web"}}}}]}}
 "play my liked songs" -> {{"actions": [{{"operation": "play_library", "target": "liked songs"}}]}}
 "put on my workout playlist" -> {{"actions": [{{"operation": "play_library", "target": "workout"}}]}}
 "what's this song?" -> {{"actions": [{{"operation": "now_playing", "target": "spotify"}}]}}
@@ -108,6 +110,7 @@ Examples:
 "remind me to drink water at 4:15 pm" -> {{"actions": [{{"operation": "remind", "target": "drink water", "parameters": {{"at": "16:15"}}}}]}}
 "remind me to call Ravi in half an hour" -> {{"actions": [{{"operation": "remind", "target": "call Ravi", "parameters": {{"in_minutes": 30}}}}]}}
 "cancel my stretch reminder" -> {{"actions": [{{"operation": "cancel", "target": "stretch"}}]}}
+"clear all my reminders" -> {{"actions": [{{"operation": "cancel", "target": "reminders", "parameters": {{"all": true}}}}]}}
 "start a 10 minute timer" -> {{"actions": [{{"operation": "remind", "target": "timer", "parameters": {{"in_minutes": 10}}}}]}}
 "do I have any timers running?" -> {{"actions": [{{"operation": "list", "target": "reminders"}}]}}
 "continue this chat" -> {{"actions": [{{"operation": "reply", "target": "this chat"}}]}}

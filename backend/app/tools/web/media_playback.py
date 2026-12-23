@@ -30,9 +30,10 @@ class MediaPlaybackTool(BaseTool):
         free_text_operations=["play"],
         target_description=("what to play, as a search query (e.g. 'relaxing music', 'believer by imagine dragons'); put the platform in "
                             "parameters.platform ('youtube' or 'spotify'); for Spotify, parameters.kind is 'artist', 'album' or 'playlist' "
-                            "when the user asks for one of those rather than a song"),
+                            "when the user asks for one of those rather than a song, and parameters.where is 'web' only when they ask for "
+                            "Spotify's website or the browser. Opens the player itself, so it needs no separate open"),
     )
-    timeout_seconds = 15.0
+    timeout_seconds = 75.0  # Spotify may have to start first
 
     PLATFORMS = ("youtube", "spotify")
     _VIDEO_ID = re.compile(r'"videoId":"([A-Za-z0-9_-]{11})"')
@@ -65,6 +66,8 @@ class MediaPlaybackTool(BaseTool):
         if dry_run:
             return {"dry_run": True, "action": "play_media", "query": query, "platform": platform}
 
+        if platform == "spotify" and str(args.get("where") or "").strip().lower() == "web":
+            return self._play_spotify(query, encoded, web=True)
         if platform == "spotify":
             from app.integrations.spotify import spotify_account
             kind = str(args.get("kind") or "track")
@@ -120,10 +123,10 @@ class MediaPlaybackTool(BaseTool):
         return {"action": "play_media", "platform": "spotify", "query": query, "success": True, "verified": True,
                 "summary": summary, "error": None}
 
-    def _play_spotify(self, query: str, encoded: str) -> Dict[str, Any]:
+    def _play_spotify(self, query: str, encoded: str, web: bool = False) -> Dict[str, Any]:
         from app.tools.system.installed_apps import installed_app_index
 
-        if installed_app_index.find("spotify") is not None:
+        if not web and installed_app_index.find("spotify") is not None:
             uri = f"spotify:search:{encoded}"
             opened = webbrowser.open(uri)
             where = "the Spotify app"

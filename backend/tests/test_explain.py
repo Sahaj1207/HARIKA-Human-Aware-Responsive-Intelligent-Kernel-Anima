@@ -12,7 +12,8 @@ from app.memory import activity
 from app.memory.activity import ActivityLog
 from app.tools.utilities.explain import ExplainTool, past_day
 
-TODAY = date(2026, 11, 13)  # a Friday
+TODAY = date.today()  # the log forgets old days, so a fixed date would stop working
+FRIDAY = date(2026, 11, 13)
 
 
 def notes(abilities=(), ai=(("understanding", "groq", ""),), memories=False):
@@ -117,9 +118,9 @@ class WhatIDidTests(unittest.TestCase):
         self.assertIn("activity history", self.ask())
 
     def test_past_days(self):
-        self.assertEqual(past_day("yesterday", TODAY), date(2026, 11, 12))
-        self.assertEqual(past_day("on monday", TODAY), date(2026, 11, 9))
-        self.assertEqual(past_day("friday", TODAY), TODAY)
+        self.assertEqual(past_day("yesterday", FRIDAY), date(2026, 11, 12))
+        self.assertEqual(past_day("on monday", FRIDAY), date(2026, 11, 9))
+        self.assertEqual(past_day("friday", FRIDAY), FRIDAY)
         self.assertIsNone(past_day("whenever", TODAY))
 
 

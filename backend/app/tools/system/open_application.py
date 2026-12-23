@@ -8,6 +8,37 @@ from app.tools.schemas import ToolManifest, ToolHealth, PermissionLevel
 from app.tools.registry import tool_registry
 
 
+def _store_app_window(app_id: str) -> Optional[Tuple[int, str]]:
+    """(pid, program) of an open window belonging to this Store app, whatever its program is called.
+
+    A window is required: some Store apps keep a background helper running while closed."""
+    import ctypes
+    import psutil
+    from app.tools.system import screen_reader
+
+    package, _, entry = app_id.partition("!")
+    name, _, publisher = package.rpartition("_")
+    if not entry or not name:
+        return None  # not a Store app
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def visit(hwnd, _):
+        if ctypes.windll.user32.IsWindowVisible(hwnd):
+            info = screen_reader._window_info(hwnd)
+            if info and info.title:
+                try:
+                    folder = psutil.Process(info.pid).exe().lower()
+                except psutil.Error:
+                    return True
+                if f"\\{name}_".lower() in folder and f"__{publisher}\\".lower() in folder:
+                    found.append((info.pid, info.process))
+        return True
+
+    ctypes.windll.user32.EnumWindows(visit, 0)
+    return found[0] if found else None
+
+
 class OpenApplicationTool(BaseTool):
     """Local Desktop Application Launcher Plugin."""
 
@@ -329,6 +360,17 @@ class OpenApplicationTool(BaseTool):
                         "process_name": proc_name,
                         "error": None,
                     }
+            shown = await asyncio.to_thread(_store_app_window, app.app_id)
+            if shown:
+                return {
+                    "app_name": app.name,
+                    "launched": True,
+                    "success": True,
+                    "verified": True,
+                    "pid": shown[0],
+                    "process_name": shown[1],
+                    "error": None,
+                }
         return {
             "app_name": app.name,
             "launched": True,
@@ -336,7 +378,7 @@ class OpenApplicationTool(BaseTool):
             "verified": False,
             "pid": None,
             "process_name": None,
-            "error": f"I asked Windows to start {app.name} but couldn't confirm its process is running",
+            "error": "it isn't showing as running yet",
         }
 
 

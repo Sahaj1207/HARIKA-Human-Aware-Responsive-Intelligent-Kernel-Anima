@@ -55,7 +55,7 @@ class TestCapability8MultiIntent(unittest.TestCase):
             res = self.loop.run_until_complete(router_manager.route_request(prompt, user_id="multi_user"))
             resp = res.get("response", "")
             intent = res.get("intent", "")
-            passed = "clarify" not in resp.lower() and len(resp) > 5 and (expected_kw.lower() in resp.lower() or expected_kw.lower() in intent.lower() or "attempted to open" in resp.lower() or "opened" in resp.lower() or "result" in resp.lower() or "time" in resp.lower() or "closed" in resp.lower() or "remember" in resp.lower() or "saved" in resp.lower() or "good morning" in resp.lower() or "ready" in resp.lower() or "continuing" in resp.lower() or "agent" in resp.lower() or ":" in resp)
+            passed = "clarify" not in resp.lower() and len(resp) > 5 and (expected_kw.lower() in resp.lower() or expected_kw.lower() in intent.lower() or "tried to open" in resp.lower() or "opened" in resp.lower() or "result" in resp.lower() or "time" in resp.lower() or "closed" in resp.lower() or "remember" in resp.lower() or "saved" in resp.lower() or "good morning" in resp.lower() or "ready" in resp.lower() or "continuing" in resp.lower() or "agent" in resp.lower() or ":" in resp)
             self.assertTrue(passed, f"Multi-intent Conversation #{idx} Failed: '{prompt}' -> Response: '{resp}' (Intent: '{intent}') | Expected kw: '{expected_kw}'")
 
 

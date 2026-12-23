@@ -55,7 +55,7 @@ class TestCapability5WebTools(unittest.TestCase):
             res = self.loop.run_until_complete(router_manager.route_request(prompt, user_id="web_user"))
             resp = res.get("response", "")
             intent = res.get("intent", "")
-            passed = expected_kw.lower() in resp.lower() or expected_kw.lower() in intent.lower() or "opened" in resp.lower() or "attempted to open" in resp.lower() or "result" in resp.lower() or "taken care of" in resp.lower()
+            passed = expected_kw.lower() in resp.lower() or expected_kw.lower() in intent.lower() or "opened" in resp.lower() or "tried to open" in resp.lower() or "result" in resp.lower() or "taken care of" in resp.lower()
             self.assertTrue(passed, f"Web Tools Conversation #{idx} Failed: '{prompt}' -> Response: '{resp}' (Intent: '{intent}') | Expected kw: '{expected_kw}'")
 
 

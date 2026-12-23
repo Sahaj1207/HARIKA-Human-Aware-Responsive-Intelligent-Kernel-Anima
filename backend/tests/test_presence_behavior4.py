@@ -17,7 +17,7 @@ class TestPresenceBehaviorFixesSprint4(unittest.TestCase):
         loop.close()
 
         self.assertIn("Hello, Sahaj", res["response"])
-        self.assertTrue("opened github" in res["response"].lower() or "attempted to open github" in res["response"].lower())
+        self.assertTrue("opened github" in res["response"].lower() or "tried to open github" in res["response"].lower())
         self.assertNotIn("Here's what I found", res["response"])
 
 
@@ -29,7 +29,7 @@ class TestPresenceBehaviorFixesSprint4(unittest.TestCase):
         loop.close()
 
         self.assertTrue("remember" in res["response"].lower() or "preference" in res["response"].lower())
-        self.assertTrue("opened github" in res["response"].lower() or "attempted to open github" in res["response"].lower())
+        self.assertTrue("opened github" in res["response"].lower() or "tried to open github" in res["response"].lower())
 
         self.assertNotIn("Here's what I found", res["response"])
 

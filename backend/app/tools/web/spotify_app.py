@@ -2,7 +2,8 @@
 
 - Play anything: bring Spotify forward, check its search box has the keyboard focus
   (so keystrokes can't land anywhere else), type the request, press the best
-  matching result's Play button.
+  matching result's Play button. When Spotify has to be started, or can't be brought
+  forward, its own search link shows the same results without typing anything.
 - Liked songs: open the Liked Songs page (spotify:collection:tracks), press its Play.
 - What's playing: the Spotify window's title, "Artist - Song" while music plays.
 - Like this song: the player bar's "Add to Liked Songs" button.
@@ -24,14 +25,16 @@ import logging
 import os
 import re
 import time
+import urllib.parse
 from typing import Callable, List, Optional, Tuple
 
 logger = logging.getLogger("harika.tools.spotify_app")
 
 _IDLE_TITLES = ("spotify", "spotify premium", "spotify free")
 _SEARCH_BOX = "What do you want to play?"
-_OPEN_WAIT = 12.0     # the app may need to start
+_OPEN_WAIT = 20.0     # the app may need to start
 _PAGE_WAIT = 12.0     # a page to show the button wanted (Spotify is sometimes slow to change page)
+_START_WAIT = 40.0    # results to show when Spotify is only just starting (about 20 s on a normal PC)
 _PLAY_WAIT = 6.0      # the title to change once playing
 
 
@@ -126,10 +129,11 @@ def _wait_for(hwnd: int, pick: Callable[[List[_Button]], Optional[_Button]], tim
     return None
 
 
-def _open_window() -> Tuple[int, str]:
+def _open_window(link: str = "spotify:") -> Tuple[int, str]:
+    """Spotify's window, starting the app on `link` if it isn't open ("spotify:" only opens it)."""
     window = spotify_window()
     if window is None:
-        os.startfile("spotify:")  # Spotify's own link: opens the app, nothing else
+        os.startfile(link)
         deadline = time.monotonic() + _OPEN_WAIT
         while window is None and time.monotonic() < deadline:
             time.sleep(1.0)
@@ -176,6 +180,11 @@ def _search(hwnd: int, query: str) -> None:
     auto.SendKeys(query.replace("{", "").replace("}", ""), interval=0.02, waitTime=0.1)
 
 
+def _search_link(query: str) -> str:
+    """Spotify's own link to its search results: needs no typing and no keyboard focus."""
+    return "spotify:search:" + urllib.parse.quote(query)
+
+
 def _best_result(buttons: List[_Button], prefix: str, query: str) -> Optional[_Button]:
     """The search result button ("Play X", "More options for X") sharing most words with the request."""
     wanted = _words(query)
@@ -205,9 +214,18 @@ def _with_uia(work):
 def play_blocking(query: str) -> Tuple[str, str, str]:
     """Search and play the best match. Returns (now playing title, device, the result pressed)."""
     def work():
-        hwnd, before = _open_window()
-        _search(hwnd, query)
-        target = _wait_for(hwnd, lambda bs: _best_result(bs, "Play ", query), timeout=6.0)
+        def best(buttons):
+            return _best_result(buttons, "Play ", query)
+
+        starting = spotify_window() is None
+        hwnd, before = _open_window(_search_link(query))
+        if not starting:
+            try:
+                _search(hwnd, query)
+            except SpotifyAppError as exc:
+                logger.info(f"[SpotifyApp] {exc}; using Spotify's search link.")
+                os.startfile(_search_link(query))
+        target = _wait_for(hwnd, best, timeout=_START_WAIT if starting else _PAGE_WAIT)
         if target is None:
             raise SpotifyAppError(f"I couldn't find {query} on Spotify")
         pressed = target.Name[5:]
@@ -219,9 +237,11 @@ def play_blocking(query: str) -> Tuple[str, str, str]:
 
 def play_liked_blocking() -> Tuple[str, str]:
     def work():
+        starting = spotify_window() is None
         hwnd, before = _open_window()
         os.startfile("spotify:collection:tracks")  # Spotify's own link to Liked Songs
-        target = _wait_for(hwnd, lambda bs: next((b for b in bs if b.Name == "Play Liked Songs"), None))
+        target = _wait_for(hwnd, lambda bs: next((b for b in bs if b.Name == "Play Liked Songs"), None),
+                           timeout=_START_WAIT if starting else _PAGE_WAIT)
         if target is None or not _press(target.control):
             raise SpotifyAppError("I opened your Liked Songs but couldn't start them. Press play there")
         return _confirm_playing(before), _device(hwnd)

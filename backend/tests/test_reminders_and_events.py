@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.core.live_events import LiveEventHub
-from app.tools.system.reminders import ReminderStore, RemindersTool, parse_due, run_reminder_scheduler
+from app.tools.system.reminders import ReminderStore, RemindersTool, _reminder_message, parse_due, run_reminder_scheduler
 
 NOW = datetime(2026, 10, 16, 14, 0, 0)
 
@@ -65,6 +65,40 @@ class RemindersToolTests(unittest.TestCase):
         self.run_tool(operation="remind", target="water plants", in_minutes=5)
         result = self.run_tool(operation="cancel", target="dentist")
         self.assertFalse(result["success"])
+
+    def test_cancel_all(self):
+        for text, minutes in (("viva", 5), ("call mom", 10), ("timer", 15)):
+            self.run_tool(operation="remind", target=text, in_minutes=minutes)
+        timers = self.run_tool(operation="cancel", target="timers", all=True)
+        self.assertEqual(timers["summary"], "Cancelled your timer.")  # only the timer
+        result = self.run_tool(operation="cancel", target="reminders", all=True)
+        self.assertEqual(result["summary"], "Cancelled all 2: viva, call mom.")
+        self.assertEqual(self.tool.store.pending(), [])
+        self.assertIn("no upcoming reminders", self.run_tool(operation="cancel", target="reminders", all=True)["summary"])
+
+    def test_several_matches_are_never_cancelled_by_guess(self):
+        self.run_tool(operation="remind", target="viva", in_minutes=5)
+        self.run_tool(operation="remind", target="call mom", in_minutes=10)
+        result = self.run_tool(operation="cancel", target="reminders")
+        self.assertFalse(result["success"])
+        self.assertIn("viva, call mom", result["error"])
+        self.assertEqual(len(self.tool.store.pending()), 2)
+
+    def test_cancelling_one_that_already_went_off_says_so(self):
+        item = self.tool.store.add("viva", datetime(2026, 11, 17, 12, 0))
+        self.tool.store.mark_fired(item["id"])
+        self.assertIn("already gone off", self.run_tool(operation="cancel", target="viva")["summary"])
+
+    def test_the_same_reminder_twice_is_one_reminder(self):
+        due = datetime.now() + timedelta(hours=1)
+        self.assertEqual(self.tool.store.add("viva", due)["id"], self.tool.store.add("Viva", due)["id"])
+        self.assertEqual(len(self.tool.store.pending()), 1)
+
+    def test_a_missed_reminder_says_it_is_late(self):
+        now = datetime(2026, 12, 8, 19, 51)
+        late = {"text": "viva", "due": "2026-11-17T12:00:00"}
+        self.assertEqual(_reminder_message(late, now), "Missed while I was off: viva, due on Tuesday 17 November at 12:00 PM.")
+        self.assertEqual(_reminder_message({"text": "viva", "due": "2026-12-08T19:50:30"}, now), "Reminder: viva")
 
     def test_reminder_without_time_is_rejected(self):
         self.assertFalse(self.tool.validate({"operation": "remind", "target": "call mom"})[0])

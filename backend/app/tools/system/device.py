@@ -107,6 +107,12 @@ def find_window(name: str):
     return None
 
 
+def _allow_foreground() -> None:
+    """Windows lets only the program that last received input change which window is in front.
+    An empty mouse event (no movement, no buttons) counts as input and does nothing else."""
+    ctypes.windll.user32.mouse_event(0x0001, 0, 0, 0, 0)  # MOUSEEVENTF_MOVE by nothing
+
+
 def bring_forward(info) -> bool:
     import uiautomation as auto
     from app.tools.system import screen_reader
@@ -118,6 +124,7 @@ def bring_forward(info) -> bool:
         try:
             if ctypes.windll.user32.IsIconic(info.hwnd):
                 ctypes.windll.user32.ShowWindow(info.hwnd, 9)  # SW_RESTORE
+            _allow_foreground()
             root.SetActive()
         except Exception:
             return False

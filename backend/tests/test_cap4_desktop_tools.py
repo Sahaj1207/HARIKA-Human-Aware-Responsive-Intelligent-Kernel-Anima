@@ -55,7 +55,7 @@ class TestCapability4DesktopTools(unittest.TestCase):
             res = self.loop.run_until_complete(router_manager.route_request(prompt, user_id="tool_user"))
             resp = res.get("response", "")
             intent = res.get("intent", "")
-            passed = expected_kw.lower() in resp.lower() or expected_kw.lower() in intent.lower() or "attempted to open" in resp.lower() or "opened" in resp.lower() or "result" in resp.lower() or "time" in resp.lower() or "closed" in resp.lower() or "it's" in resp.lower() or ":" in resp or "date" in resp.lower()
+            passed = expected_kw.lower() in resp.lower() or expected_kw.lower() in intent.lower() or "tried to open" in resp.lower() or "opened" in resp.lower() or "result" in resp.lower() or "time" in resp.lower() or "closed" in resp.lower() or "it's" in resp.lower() or ":" in resp or "date" in resp.lower()
             self.assertTrue(passed, f"Desktop Tools Conversation #{idx} Failed: '{prompt}' -> Response: '{resp}' (Intent: '{intent}') | Expected kw: '{expected_kw}'")
 
 

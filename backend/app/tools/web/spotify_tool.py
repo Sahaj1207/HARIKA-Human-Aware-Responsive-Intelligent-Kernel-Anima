@@ -174,7 +174,7 @@ class SpotifyTool(BaseTool):
             "the playlist's name (the song is the one playing); for queue_song: the song to play next"
         ),
     )
-    timeout_seconds = 30.0
+    timeout_seconds = 75.0  # Spotify may have to start first
 
     def __init__(self, player: SpotifyPlayer = spotify_player):
         self.player = player

@@ -7,6 +7,15 @@ from typing import Optional, Tuple
 logger = logging.getLogger("harika.tools.process_verifier")
 
 
+def _name_of(pid: int) -> Optional[str]:
+    """The name of the running process with this PID, or None."""
+    import psutil
+    try:
+        return psutil.Process(pid).name()
+    except psutil.NoSuchProcess:
+        return None
+
+
 def verify_os_process(process_name: str, pid: Optional[int] = None, pid_only: bool = False) -> Tuple[bool, Optional[int], Optional[str], Optional[str]]:
     """
     Queries OS process table to verify whether a process is actively running.
@@ -16,44 +25,25 @@ def verify_os_process(process_name: str, pid: Optional[int] = None, pid_only: bo
 
     if platform.system().lower() == "windows":
         exec_name = clean_name if clean_name.endswith(".exe") else f"{clean_name}.exe"
-        if pid_only and pid:
-            try:
-                cmd_pid = ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV"]
-                out_pid = subprocess.check_output(cmd_pid, text=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-                lines_pid = [line.strip() for line in out_pid.strip().split("\n") if line.strip() and not line.startswith("INFO:")]
-                if len(lines_pid) > 1:
-                    parts = lines_pid[1].split(",")
-                    p_name = parts[0].strip('"')
-                    return True, pid, p_name, None
-            except Exception as e:
-                return False, pid, exec_name, f"OS tasklist PID query failed: {str(e)}"
-            return False, None, exec_name, f"Process '{exec_name}' with PID {pid} was not found in active OS task list."
+        # Read in-process rather than by running tasklist: the installed app's stderr handle can go
+        # stale, and Windows then refuses to start any helper program that would inherit it.
+        import psutil
         try:
-            cmd = ["tasklist", "/FI", f"IMAGENAME eq {exec_name}", "/FO", "CSV"]
-            creation_flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-            output = subprocess.check_output(cmd, text=True, creationflags=creation_flags)
-            lines = [line.strip() for line in output.strip().split("\n") if line.strip() and not line.startswith("INFO:")]
-            if len(lines) > 1:
-                parts = lines[1].split(",")
-                p_name = parts[0].strip('"')
-                found_pid = int(parts[1].strip('"')) if len(parts) > 1 and parts[1].strip('"').isdigit() else pid
-                logger.info(f"[ProcessVerifier] Verified OS process '{p_name}' running with PID {found_pid}.")
-                return True, found_pid, p_name, None
+            if pid_only and pid:
+                name = _name_of(pid)
+                if name:
+                    return True, pid, name, None
+                return False, None, exec_name, f"Process '{exec_name}' with PID {pid} was not found in active OS task list."
+            for proc in psutil.process_iter(["name"]):
+                if (proc.info["name"] or "").lower() == exec_name:
+                    logger.info(f"[ProcessVerifier] Verified OS process '{proc.info['name']}' running with PID {proc.pid}.")
+                    return True, proc.pid, proc.info["name"], None
+            name = _name_of(pid) if pid else None
+            if name:
+                return True, pid, name, None
         except Exception as e:
-            logger.warning(f"[ProcessVerifier] Tasklist query failed for '{exec_name}': {e}")
-            return False, pid, exec_name, f"OS tasklist query failed: {str(e)}"
-
-        if pid:
-            try:
-                cmd_pid = ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV"]
-                out_pid = subprocess.check_output(cmd_pid, text=True, creationflags=creation_flags)
-                lines_pid = [line.strip() for line in out_pid.strip().split("\n") if line.strip() and not line.startswith("INFO:")]
-                if len(lines_pid) > 1:
-                    parts = lines_pid[1].split(",")
-                    p_name = parts[0].strip('"')
-                    return True, pid, p_name, None
-            except Exception:
-                pass
+            logger.warning(f"[ProcessVerifier] Reading the process table failed for '{exec_name}': {e}")
+            return False, pid, exec_name, f"OS process table query failed: {str(e)}"
 
         return False, None, exec_name, f"Process '{exec_name}' was not found in active OS task list."
 

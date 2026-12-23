@@ -63,6 +63,44 @@ class PlayTests(unittest.TestCase):
             self.assertEqual(run(spotify_app.play_liked()), (True, "Playing your liked songs on Spotify."))
 
 
+class ReachingSpotifyTests(unittest.TestCase):
+    """Starting Spotify, and not being allowed to bring it forward, must not stop a song."""
+
+    def play(self, windows, search_error=None):
+        opened, waits = [], []
+
+        def wait(hwnd, pick, timeout=0):
+            waits.append(timeout)
+            return pick(buttons("Play Daily Mix 1", "Play Rathinamo"))
+        with patch.object(spotify_app, "_with_uia", side_effect=lambda work: work()), \
+             patch.object(spotify_app, "spotify_window", side_effect=windows), \
+             patch.object(spotify_app.os, "startfile", side_effect=opened.append, create=True), \
+             patch.object(spotify_app, "_search", side_effect=search_error) as typed, \
+             patch.object(spotify_app, "_wait_for", side_effect=wait), \
+             patch.object(spotify_app, "_press", return_value=True), \
+             patch.object(spotify_app, "_confirm_playing", return_value="Artist - Rathinamo"), \
+             patch.object(spotify_app, "_device", return_value=""), patch.object(spotify_app.time, "sleep"):
+            return spotify_app.play_blocking("rathinamo")[2], opened, waits, typed.called
+
+    def test_starting_opens_straight_on_the_search_and_waits_longer(self):
+        song, opened, waits, typed = self.play([None, None, (1, "Spotify")])
+        self.assertEqual((song, opened, typed), ("Rathinamo", ["spotify:search:rathinamo"], False))
+        self.assertEqual(waits, [spotify_app._START_WAIT])
+
+    def test_not_coming_forward_uses_the_search_link(self):
+        error = SpotifyAppError("I couldn't bring Spotify to the front")
+        song, opened, _, typed = self.play([(1, "Spotify Premium")] * 2, error)
+        self.assertEqual((song, opened, typed), ("Rathinamo", ["spotify:search:rathinamo"], True))
+
+    def test_spotify_on_the_web_never_touches_the_app(self):
+        from app.tools.web import media_playback
+        with patch.object(media_playback.webbrowser, "open", return_value=True) as opened, \
+             patch.object(spotify_app, "play", side_effect=AssertionError("used the app")):
+            result = run(media_playback.media_playback_tool.execute({"target": "rathinamo", "platform": "spotify", "where": "web"}))
+        opened.assert_called_once_with("https://open.spotify.com/search/rathinamo")
+        self.assertIn("Spotify on the web", result["summary"])
+
+
 class RoutingTests(unittest.TestCase):
     """Not connected through Spotify's API: every Spotify request goes through the app."""
 
